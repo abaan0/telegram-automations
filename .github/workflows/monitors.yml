@@ -1,0 +1,99 @@
+name: Telegram Automations v2
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run: no sends; test: confirmation only; live: alerts and state'
+        type: choice
+        options: [dry-run, test, live]
+        default: dry-run
+permissions:
+  contents: write
+concurrency:
+  group: telegram-automations-v2
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      MODE: ${{ inputs.mode || 'live' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Configure state location
+        shell: bash
+        run: |
+          echo "STATE_ROOT=$RUNNER_TEMP/telegram-alert-state" >> "$GITHUB_ENV"
+          echo "STATE_FILE=$RUNNER_TEMP/telegram-alert-state/state.json" >> "$GITHUB_ENV"
+      - name: Load durable state branch
+        id: state
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          git ls-remote --exit-code --heads origin refs/heads/alert-state-v2 >/dev/null
+          status=$?
+          set -e
+          if [ "$status" = 0 ]; then
+            git fetch --no-tags origin refs/heads/alert-state-v2
+            git worktree add --detach "$STATE_ROOT" FETCH_HEAD
+          elif [ "$status" = 2 ]; then
+            git worktree add --detach "$STATE_ROOT" HEAD
+            git -C "$STATE_ROOT" switch --orphan alert-state-v2
+            if [ "$MODE" = live ]; then
+              printf "%s\n" "Machine-managed state. No secrets or raw chat IDs." > "$STATE_ROOT/README.md"
+              git -C "$STATE_ROOT" add README.md
+              git -C "$STATE_ROOT" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Initialize notification state [skip ci]"
+              git -C "$STATE_ROOT" push origin HEAD:refs/heads/alert-state-v2
+            fi
+          else
+            echo 'Unable to determine state branch availability' >&2
+            exit 1
+          fi
+      - name: Check monitors
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EPIC_GAMES_CHAT_IDS: ${{ secrets.EPIC_GAMES_CHAT_IDS }}
+          STEAM_GAMES_CHAT_IDS: ${{ secrets.STEAM_GAMES_CHAT_IDS }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ENABLE_BTC: ${{ vars.ENABLE_BTC }}
+          ENABLE_EPIC: ${{ vars.ENABLE_EPIC }}
+          ENABLE_STEAM: ${{ vars.ENABLE_STEAM }}
+          ENABLE_GOG: ${{ vars.ENABLE_GOG }}
+          ENABLE_RELEASES: ${{ vars.ENABLE_RELEASES }}
+          ENABLE_HEALTH_REPORT: ${{ vars.ENABLE_HEALTH_REPORT }}
+          BTC_THRESHOLD: ${{ vars.BTC_THRESHOLD }}
+          BTC_COOLDOWN_HOURS: ${{ vars.BTC_COOLDOWN_HOURS }}
+          BTC_USD_TARGETS: ${{ vars.BTC_USD_TARGETS }}
+          EPIC_EXPIRY_REMINDERS: ${{ vars.EPIC_EXPIRY_REMINDERS }}
+          EPIC_UPCOMING: ${{ vars.EPIC_UPCOMING }}
+          GITHUB_RELEASE_REPOS: ${{ vars.GITHUB_RELEASE_REPOS || 'g8row/PhotosBackup,SideStore/SideStore,LiveContainer/LiveContainer' }}
+          GITHUB_PRERELEASES: ${{ vars.GITHUB_PRERELEASES }}
+          UPTIME_MONITORS_JSON: ${{ secrets.UPTIME_MONITORS_JSON }}
+          RSS_MONITORS_JSON: ${{ secrets.RSS_MONITORS_JSON }}
+          PRICE_MONITORS_JSON: ${{ secrets.PRICE_MONITORS_JSON }}
+          EVENT_MONITORS_JSON: ${{ secrets.EVENT_MONITORS_JSON }}
+          USAGE_MONITORS_JSON: ${{ secrets.USAGE_MONITORS_JSON }}
+        run: python -m core.runner --mode "$MODE"
+      - name: Persist delivery checkpoints even after partial failure
+        if: always() && steps.state.outcome == 'success' && env.MODE == 'live'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$STATE_ROOT"
+          test -f state.json || exit 0
+          git add state.json
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update notification state [skip ci]'
+          git push origin HEAD:refs/heads/alert-state-v2
