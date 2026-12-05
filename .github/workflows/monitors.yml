@@ -1,4 +1,4 @@
-name: Telegram Automations v2
+﻿name: Telegram Automations v2
 on:
   schedule:
     - cron: '7 * * * *'
@@ -22,8 +22,8 @@ jobs:
     env:
       MODE: ${{ inputs.mode || 'live' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -97,3 +97,4 @@ jobs:
           git diff --cached --quiet && exit 0
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update notification state [skip ci]'
           git push origin HEAD:refs/heads/alert-state-v2
+
