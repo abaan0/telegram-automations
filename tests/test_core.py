@@ -44,6 +44,36 @@ class CoreTests(unittest.TestCase):
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
             http=HTTP(client,sleep=lambda _:None);self.assertTrue(http.get('https://example.test').json()['ok']);self.assertEqual(len(calls),2)
 
+    def test_compressed_response_not_decoded_twice(self):
+        import gzip
+        import zlib
+        raw = b'{"ok":true}'
+        for encoding, compressed in [('gzip', gzip.compress(raw)), ('deflate', zlib.compress(raw))]:
+            with self.subTest(encoding=encoding):
+                def handler(request):
+                    return httpx.Response(200, headers={'Content-Encoding': encoding,
+                        'Content-Length': str(len(compressed)), 'ETag': '"test"'}, content=compressed)
+                with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+                    response = HTTP(client, sleep=lambda _: None).get('https://example.test')
+                    self.assertEqual(response.json(), {'ok': True})
+                    self.assertEqual(response.headers['etag'], '"test"')
+                    self.assertNotIn('content-encoding', response.headers)
+                    self.assertEqual(int(response.headers['content-length']), len(raw))
+
+    def test_safe_network_failure_reason(self):
+        def handler(request):
+            raise httpx.ConnectError('private credential or URL', request=request)
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            with self.assertRaises(FetchError) as ctx:
+                HTTP(client, sleep=lambda _: None).get('https://example.test', attempts=2)
+            self.assertIn('ConnectError', str(ctx.exception))
+            self.assertNotIn('private credential', str(ctx.exception))
+
+    def test_safe_retry_status(self):
+        with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))) as client:
+            with self.assertRaisesRegex(FetchError, 'HTTP 503'):
+                HTTP(client, sleep=lambda _: None).get('https://example.test', attempts=2)
+
     def test_404_no_retry(self):
         calls=[]
         def handler(r): calls.append(r);return httpx.Response(404)

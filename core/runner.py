@@ -5,7 +5,7 @@ import os
 import time
 from datetime import datetime, timezone
 from core import config
-from core.http import HTTP
+from core.http import HTTP, FetchError
 from core.storage import State, private_key
 from core.telegram import Event, Telegram
 from monitors import epic, bitcoin, steam, releases, optional, giveaways
@@ -70,7 +70,12 @@ def execute(state,http,telegram,specs,now,mode):
             failures+=1
             state.data['health'][key]={**state.data['health'].get(key,{}),'failures':health.get('failures',0)+1}
             state.save()
-            log.error('%s: check failed (%s)',kind,type(exc).__name__)
+            if isinstance(exc, FetchError):
+                # FetchError messages are deliberately constructed without URLs,
+                # response bodies, credentials or arbitrary exception text.
+                log.error('%s: check failed (%s: %s)', kind, type(exc).__name__, str(exc))
+            else:
+                log.error('%s: check failed (%s)',kind,type(exc).__name__)
             if mode=='live' and state.data['health'][key]['failures']>=3:
                 try:
                     telegram.deliver(state,key,Event('failure:'+str(health.get('last_ok',0)),f'⚠️ <b>AUTOMATION HEALTH</b>\n\n{kind.upper()} has failed three or more consecutive checks. Review GitHub Actions logs.'),config.recipients('health'),now)
