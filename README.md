@@ -1,247 +1,103 @@
-<a id="readme-top"></a>
+# Telegram Automations v2.0
 
-<div align="center">
+A small, notification-first Python project. It monitors selected services and sends useful alerts to Telegram, without a web server or an always-on Render instance.
 
-# Telegram Automations
+## What works by default
 
-**A modular Python Telegram bot for Bitcoin monitoring, free-game discovery, and automated notifications.**
+| Monitor | Frequency | Behavior |
+|---|---|---|
+| Epic Games | Every six hours; hourly in December or near expiry | Indian storefront, stable offer IDs, game cover, claim link, original listed price, IST expiry, automatic last-chance reminder. |
+| Bitcoin | Hourly | USD and INR, actual 24-hour move, configurable threshold, independent direction cooldowns, optional USD target crossings and sampled sparkline. |
+| GitHub releases | Hourly | PhotosBackup, SideStore, LiveContainer. First run records existing releases without spamming. ETag-based conditional requests. |
+| Weekly health | Sunday UTC | Execution health and delivery/check counts since the previous digest. Failures also notify after three consecutive failed monitor checks. |
+| Steam and GOG | Six-hourly if enabled | Steam 100% discounts and optional GOG giveaway discovery via GamerPower. Verify permanent ownership and terms on the store. |
 
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?logo=telegram&logoColor=white)](https://core.telegram.org/bots/api)
-[![GitHub Actions](https://img.shields.io/badge/GitHub-Actions-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
-[![Issues](https://img.shields.io/github/issues/abaan0/telegram-automations)](https://github.com/abaan0/telegram-automations/issues)
-[![Stars](https://img.shields.io/github/stars/abaan0/telegram-automations)](https://github.com/abaan0/telegram-automations/stargazers)
+Optional monitors for websites, RSS/Atom, structured product prices, event fixtures and hosting usage are implemented but require your own source configuration. See [configuration](docs/CONFIGURATION.md). Food and grocery alerts remain a separate project.
 
-[Repository](https://github.com/abaan0/telegram-automations) · [Report a bug](https://github.com/abaan0/telegram-automations/issues/new) · [Request a feature](https://github.com/abaan0/telegram-automations/issues/new)
-
-</div>
-
-## Overview
-
-Telegram Automations combines on-demand bot commands with scheduled GitHub Actions checks. The Telegram bot supports polling during local development and webhooks when deployed to Render.
-
-**Main capabilities**
-
-- Check Bitcoin's current USD price and 24-hour change with `/btcprice`.
-- Receive Bitcoin alerts when the absolute 24-hour change reaches the configured threshold.
-- Discover Epic Games and Steam free-game promotions, on demand or through scheduled notifications.
-- Retrieve the daily Wordle answer with `/wordleanswer`.
-- Keep a SQLite user registry and allow admins to inspect it with `/users`.
-- Extend commands through a decorator-based registry in `commands/`.
-
-A historical-events and Gemini-powered `/today` command is **still present in the repository**, although it is considered legacy and was previously marked for removal. See [Known limitations](#known-limitations).
-
-## Telegram commands
-
-| Command | What it does |
-| --- | --- |
-| `/btcprice` | Returns Bitcoin's USD price and 24-hour percentage change from CoinGecko. |
-| `/epicgames` | Lists Epic Games titles with active free promotions and claim links. |
-| `/steamgames` | Lists 100%-discounted Steam games and their claim links. |
-| `/wordleanswer` | Returns the current Wordle answer. |
-| `/users` | Lists recorded bot users; restricted to `ADMIN_ID`. |
-| `/today` (legacy) | Uses historical-event sources and Gemini to select events and draft social-media posts; still registered in the current code. |
-
-## Scheduled alerts
-
-Scheduled checks run independently of the Render web service, using GitHub Actions.
-
-| Workflow | Schedule (UTC) | Behavior |
-| --- | --- | --- |
-| [BTC Price Alert](.github/workflows/btc-alert.yml) | Every 15 minutes | Alerts if the absolute 24-hour BTC price change reaches **3%** and the 24-hour cooldown has elapsed. |
-| [Epic Games Free Alert](.github/workflows/epic-alert.yml) | Daily at 00:00 UTC (05:30 IST) | Checks for changes to the set of currently free Epic Games titles. |
-| [Steam Free Game Alert](.github/workflows/steam-alert.yml) | Every 6 hours | Looks for newly detected 100%-discounted Steam games. |
-
-All three workflows also support manual triggering through the **Actions** tab. A manual run sends a test confirmation message and performs the regular check; it does not bypass the BTC cooldown for price alerts.
-
-### Bitcoin alert persistence
-
-The BTC workflow uses `scripts/config.py` for its threshold (`BTC_ALERT_THRESHOLD = 3.0`). Its behavior is:
-
-1. Check the CoinGecko 24-hour percentage change every 15 minutes.
-2. Send a price alert only when the threshold has been crossed **and** at least 24 hours have passed since the previous successful price alert.
-3. Record the successful alert timestamp in `state/btc_alert_state.json`.
-4. Commit the updated state to the repository using GitHub Actions, so the timestamp survives subsequent workflow runs.
-5. Use workflow concurrency to avoid overlapping BTC checks.
-
-The timestamp is written after Telegram accepts the alert request. Repository write permission is needed for the automatic state commit. If the commit fails, subsequent checks may not have the latest cooldown state, so review failed workflow runs.
-
-### Free-game alerts and expiry dates
-
-- **Epic Games:** The scheduled script compares the current game titles with `state/epic_alert_state.json`, then sends a notification when the list changes. Its latest code is intended to display the promotion's **expiry date and time in IST**, when Epic provides an end date.
-- **Steam:** The workflow checks for new free-to-keep games using Steam app IDs, and includes the original price and game link when available. It saves its state through GitHub Actions cache.
-
-**Important:** The current GitHub repository does not contain the shared `scripts/epic_games.py` module imported by the updated Epic alert script and its tests. Until that module is added, the Epic scheduled workflow will fail. The `/epicgames` bot command still uses the older parser and does not yet show expiry dates. See [Known limitations](#known-limitations).
-
-## Tech stack
-
-- **Python 3.12**, `python-telegram-bot`, `httpx`, `python-dotenv`
-- **Starlette and Uvicorn** for webhook mode
-- **SQLite and aiosqlite** for user tracking
-- **GitHub Actions** for scheduled monitoring
-- **Render** for bot hosting
-- **CoinGecko, Epic Games Store, and Steam** as external data sources
-- **Google Gemini and additional event APIs** for the legacy `/today` feature
-
-## Getting started
-
-### Requirements
-
-- Python 3.12 recommended
-- Git
-- A Telegram bot created using [@BotFather](https://t.me/BotFather)
-- The bot token and your Telegram user ID
-
-### Install on Windows (PowerShell)
-
-```powershell
-git clone https://github.com/abaan0/telegram-automations.git
-cd telegram-automations
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Edit `.env` with your own credentials. **For local polling, remove or comment out `RENDER=true` from the copied `.env` file.** The program selects webhook mode whenever `RENDER` has a nonempty value.
-
-Start the bot:
-
-```powershell
-python bot.py
-```
-
-Do not run polling and the deployed webhook bot with the same token simultaneously, since they can interfere with each other's Telegram update handling.
-
-### Configuration
-
-| Variable | Used for | Notes |
-| --- | --- | --- |
-| `BOT_TOKEN` | Bot and alerts | Telegram token from BotFather; required. |
-| `ADMIN_ID` | Bot | Telegram user ID authorized to run `/users`; required. |
-| `RENDER` | Bot | Set to `true` to enable webhook mode; **unset** for local polling. |
-| `WEBHOOK_BASE_URL` | Webhook | Public HTTPS base URL, without a trailing slash. |
-| `WEBHOOK_SECRET` | Webhook | Set a strong random secret so webhook requests can be checked. |
-| `PORT` | Webhook | Defaults to `10000`. |
-| `TELEGRAM_CHAT_ID` | BTC alert | Destination chat ID for the price alert. |
-| `COINGECKO_API_KEY` | BTC alert | Required by the current `scripts/config.py` for scheduled checks. |
-| `EPIC_GAMES_CHAT_IDS` | Epic alert | Comma-separated destination chat IDs. |
-| `STEAM_GAMES_CHAT_IDS` | Steam alert | Comma-separated destination chat IDs. |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Legacy `/today` | Needed for Gemini-powered event ranking/content. |
-| `SPORTSDB_API_KEY`, `TMDB_API_TOKEN`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`, `TIMEZONE` | Legacy `/today` | Optional event-source and timezone settings. |
-
-Use [.env.example](.env.example) as a starting point. Never commit `.env`, access tokens, API keys, or service-account credentials.
-
-## Deployment
-
-### Render: Telegram bot
-
-The repository includes [`render.yaml`](render.yaml) for a free-plan web service.
-
-1. Connect the repository to Render and create a web service using `render.yaml`.
-2. Configure `BOT_TOKEN`, `ADMIN_ID`, `RENDER=true`, `WEBHOOK_BASE_URL`, and `WEBHOOK_SECRET` in the Render environment. Set any other keys required by the commands you use.
-3. Deploy and verify that `https://YOUR-SERVICE.onrender.com/health` returns `OK`.
-4. Use a **secret** webhook token and treat the bot token as private. The current implementation includes the bot token in its webhook URL and startup logging, so limit log access.
-
-The `/health` route supports monitoring. External monitors such as cron-job.org can periodically check it, but uptime on a free hosting plan is not guaranteed.
-
-### GitHub Actions: scheduled alerts
-
-1. Open **Repository → Settings → Secrets and variables → Actions**.
-2. Add the appropriate repository secrets: `BOT_TOKEN`, `COINGECKO_API_KEY`, `TELEGRAM_CHAT_ID`, `EPIC_GAMES_CHAT_IDS`, and `STEAM_GAMES_CHAT_IDS`.
-3. Open **Settings → Actions → General → Workflow permissions** and enable **Read and write permissions** (subject to repository policy). The BTC and Epic workflows need `contents: write` to commit updated state.
-4. Open **Actions** and manually run a workflow to check its output. A manual run sends a test confirmation to the configured recipient(s).
-
-Schedules use **UTC**, and GitHub Actions may start scheduled runs later than the nominal cron time.
-
-## Project structure
+## Architecture
 
 ```text
-telegram-automations/
-├── .github/workflows/
-│   ├── btc-alert.yml          # BTC checks and Git state commits
-│   ├── epic-alert.yml         # Epic Games scheduled checks
-│   └── steam-alert.yml        # Steam scheduled checks
-├── commands/
-│   ├── __init__.py            # Command registration and discovery
-│   ├── btcprice.py
-│   ├── epicgames.py
-│   ├── steamgames.py
-│   ├── today.py               # Legacy command, still present
-│   ├── users.py
-│   └── wordleanswer.py
-├── scripts/
-│   ├── btc_alert.py
-│   ├── config.py              # BTC threshold and shared settings
-│   ├── epic_alert.py
-│   └── steam_alert.py
-├── services/                  # AI, historical events and Sheets helpers
-├── state/
-│   ├── btc_alert_state.json
-│   ├── epic_alert_state.json
-│   └── steam_alert_state.json
-├── tests/
-│   └── test_epic_games.py
-├── bot.py                      # Polling / webhook entry point
-├── notify.py
-├── users.py                   # SQLite user tracking
-├── users.db
-├── .env.example
-├── render.yaml
-├── requirements.txt
-└── README.md
+GitHub Actions (hourly, minute 07 UTC)
+    -> core.runner -> independent monitor adapters
+    -> shared HTTP client / Telegram delivery
+    -> durable alert-state-v2 Git branch
 ```
 
-The expected shared file `scripts/epic_games.py` is **missing from the current GitHub tree**. It is required for the intended Epic expiry feature.
+One hourly workflow replaces three recurring workflows. With the default configuration it launches approximately 720 jobs in a 30-day month instead of 3,030 (76.2% fewer), excluding manual runs, tests and dependency updates. Monitoring more sources does increase API requests, even if workflow launches decrease. The project needs one direct Python dependency (`httpx`); pip caching reduces repetitive installation work. No Render instance or keep-alive service is required for the outbound alerts.
 
-## Testing
+State lives on a dedicated `alert-state-v2` branch so operational changes do not pollute `main` or trigger Render deployments. The state branch is public if your repository is public: it contains timestamps, counters, public offer IDs, sampled BTC prices, hashed destination and optional-monitor keys, not raw chat IDs, tokens or configured URLs. It will usually have an hourly state commit. A secret-derived HMAC provides stable opaque IDs, not full encryption. Do not add confidential data to state. Set a stable `STATE_KEY` secret before first live run, independent of the bot token.
 
-Run the existing unit tests from the repository root:
+Each successful recipient is checkpointed before attempting the next. State persists even after partial failures when the GitHub job can still run its final step. Telegram does not provide exactly-once sending: a crash, cancellation, ambiguous timeout, or failed state push can still lead to duplicate delivery or a missed short-lived offer. We intentionally do not blindly retry ambiguous POST errors. Corrupt state causes a visible failure rather than silently resetting alert history.
 
-```powershell
+## Installation
+
+Python 3.12 is used on GitHub Actions. Install locally:
+
+```bash
+python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
+python -m core.runner --mode dry-run
 ```
 
-The Epic expiry tests will not import successfully until `scripts/epic_games.py` is added. No live Telegram messages should be sent by these unit tests.
+The `.env.example` is documentation, not an automatically loaded file. Export values from your shell when running locally. Dry-run checks configured APIs but does not send messages or change persisted state. Live runs need your own Telegram credentials. Do not run a local live copy concurrently with the GitHub workflow.
 
-## Known limitations
+On GitHub, add repository Actions secrets `BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Existing `EPIC_GAMES_CHAT_IDS`, `STEAM_GAMES_CHAT_IDS`, and `COINGECKO_API_KEY` are supported. Set a separate random `STATE_KEY` before the first live run. The Actions token must have permission to create and update `alert-state-v2`. Configure optional monitors and switches in [the configuration guide](docs/CONFIGURATION.md).
 
-- **Epic expiry feature is not fully integrated:** `scripts/epic_alert.py` and `tests/test_epic_games.py` import a missing `scripts/epic_games.py` helper. The current `/epicgames` command still shows links without expiry times.
-- **Legacy `/today` code remains:** Both `commands/today.py` and its callback registration in `bot.py` still exist. Remove both when retiring that feature.
-- **Steam alert state uses Actions cache:** Unlike BTC state, it is not committed to the repository and can be lost or restored inconsistently.
-- **BTC state commits depend on Actions permissions:** A failed push can leave the stored cooldown timestamp out of date.
-- **Webhook security can be strengthened:** `WEBHOOK_SECRET` is optional in the current code, and the bot token is included in the webhook path and startup log. Configure the secret and restrict access to logs.
+Open **Actions > Telegram Automations v2 > Run workflow**. Choose:
 
-## Roadmap
+- `dry-run`: API checks and safe log summaries only.
+- `test`: API checks followed by a confirmation message to the personal chat, only if all enabled checks succeed. No durable state changes.
+- `live`: send eligible alerts and save delivery/state checkpoints.
 
-- [x] Telegram commands for BTC, Epic Games, Steam and Wordle
-- [x] Scheduled BTC monitoring with a 24-hour alert cooldown
-- [x] BTC state commits and non-overlapping BTC workflow runs
-- [x] Scheduled Epic Games and Steam checks
-- [x] SQLite-backed user tracking with an admin command
-- [x] Render webhook deployment and `/health` endpoint
-- [x] Initial unit tests for Epic promotion parsing (currently blocked by a missing module)
-- [ ] Restore the Epic expiry helper and use it in both the workflow and `/epicgames`
-- [ ] Remove the deprecated `/today` feature if no longer wanted
-- [ ] Make Steam state persistence more reliable
-- [ ] Add integration tests and improve workflow error handling
-- [ ] Add optional per-user notification preferences
+The production monitor runs only on the default branch. Tests run on pull requests without production credentials. See [upgrade and hosting instructions](UPGRADE.md) before merging this replacement over v1.
 
-## Contributing
+## Telegram display
 
-Suggestions and pull requests are welcome. Open an [issue](https://github.com/abaan0/telegram-automations/issues) for bugs or ideas. For a code contribution, create a feature branch, make changes, test them, then open a pull request against `main`.
+Messages use escaped HTML, concise headers, human-readable IST times and real URL buttons. Epic/GOG offers attempt a cover image and fall back to text if Telegram explicitly rejects the photo. No buttons promise an action that needs a live bot callback. An expiry reminder is automatic; the project cannot know whether you claimed a game.
 
-## License
+Example (fictional offer):
 
-No license file is currently present in this repository. A license must be added before claiming that the project is MIT-licensed or otherwise openly licensed for reuse.
+```text
+🎮 EPIC GAMES · FREE TO CLAIM
 
-## Links
+Example Game
+Original price: ₹1,999 (strikethrough)
+Price: FREE
+Claim by: Thu, 10 Dec 2026 · 09:30 PM IST
 
-- [GitHub repository](https://github.com/abaan0/telegram-automations)
-- [Issue tracker](https://github.com/abaan0/telegram-automations/issues)
+[Claim on Epic Games]
+```
+
+Bitcoin alert example (fictional values):
+
+```text
+📉 BITCOIN · MARKET ALERT
+
+$95,000.00
+₹8,075,000
+24h change: -4.10%
+Recent sampled prices: ▇█▆▅▃▁
+
+[View market]
+```
+
+## Limitations and maintenance
+
+- GitHub's public standard runners are free, but schedule execution is best-effort. Checks can be delayed or skipped. Public-repository schedules can be disabled after 60 days of inactivity; inspect the Actions tab periodically.
+- Epic and Steam sources are store endpoints/HTML and may change. India is requested, but always verify regional availability and current prices before claiming. Steam 100% discounts may be trials. GamerPower is a third-party source, not ownership verification.
+- BTC 24-hour change is a rolling change, not a prediction. The sparkline is sampled by this monitor; it does not claim to show exact intraday highs or lows. Rate limits and delayed prices can cause skipped checks.
+- Optional price tracking supports single-variant pages that expose matching-currency `Offer` JSON-LD, not every retailer. Use permitted APIs or pages. Event and usage adapters need user-supplied valid feeds. No automatic retail purchasing, account login, game claiming, financial execution or library access.
+- Telegram cannot receive inline callback actions when the old web server is removed. The project is outbound-only; remove old command menu entries in BotFather.
+- Enable GitHub Dependabot alerts and review dependency update PRs. CI compiles code, runs tests and checks installed package consistency; it does not constitute a live service or security audit.
+
+## Sources
+
 - [Telegram Bot API](https://core.telegram.org/bots/api)
-- [CoinGecko](https://www.coingecko.com/)
-- [Epic Games Store](https://store.epicgames.com/en-US/free-games)
-- [Steam](https://store.steampowered.com/)
+- [GitHub scheduled workflow guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+- [GitHub releases API](https://docs.github.com/en/rest/releases/releases)
+- [CoinGecko simple price API](https://docs.coingecko.com/reference/simple-price)
+- [GamerPower API](https://www.gamerpower.com/api-read) (attributed in GOG notifications)
+- [Render free plan](https://render.com/docs/free)
 
-<p align="right">(<a href="#readme-top">Back to top</a>)</p>
+MIT license. See [contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).

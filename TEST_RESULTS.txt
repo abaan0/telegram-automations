@@ -1,0 +1,59 @@
+test_404_no_retry (test_core.CoreTests.test_404_no_retry) ... ok
+test_corrupt_state_not_reset (test_core.CoreTests.test_corrupt_state_not_reset) ... ok
+test_default_registration_and_disabled_steam (test_core.CoreTests.test_default_registration_and_disabled_steam) ... ok
+test_get_retries_and_reuses_client (test_core.CoreTests.test_get_retries_and_reuses_client) ... ok
+test_html_escape_and_safe_link (test_core.CoreTests.test_html_escape_and_safe_link) ... ok
+test_per_recipient_retry_no_duplicate (test_core.CoreTests.test_per_recipient_retry_no_duplicate) ... 2026-12-05 07:36:31,112 WARNING epic: a recipient delivery failed
+ok
+test_photo_rejection_falls_back (test_core.CoreTests.test_photo_rejection_falls_back) ... ok
+test_prune_old_events (test_core.CoreTests.test_prune_old_events) ... ok
+test_readonly_no_write (test_core.CoreTests.test_readonly_no_write) ... ok
+test_response_bound (test_core.CoreTests.test_response_bound) ... ok
+test_runner_isolates_failed_monitor (test_core.CoreTests.test_runner_isolates_failed_monitor) ... 2026-12-05 07:36:31,116 ERROR btc: check failed (ValueError)
+2026-12-05 07:36:31,117 INFO epic: check completed (0 candidate events)
+ok
+test_state_migration (test_core.CoreTests.test_state_migration) ... ok
+test_telegram_429_bounded_retry (test_core.CoreTests.test_telegram_429_bounded_retry) ... ok
+test_telegram_timeout_does_not_retry_post (test_core.CoreTests.test_telegram_timeout_does_not_retry_post) ... ok
+test_event_feed (test_monitors.AdditionalTests.test_event_feed) ... ok
+test_gog_offer (test_monitors.AdditionalTests.test_gog_offer) ... ok
+test_hosting_usage (test_monitors.AdditionalTests.test_hosting_usage) ... ok
+test_price_target_and_currency (test_monitors.AdditionalTests.test_price_target_and_currency) ... ok
+test_release_304 (test_monitors.AdditionalTests.test_release_304) ... ok
+test_release_baseline_and_new_release (test_monitors.AdditionalTests.test_release_baseline_and_new_release) ... ok
+test_rss_baseline (test_monitors.AdditionalTests.test_rss_baseline) ... ok
+test_rss_rejects_entities (test_monitors.AdditionalTests.test_rss_rejects_entities) ... ok
+test_uptime_two_failures_and_recovery (test_monitors.AdditionalTests.test_uptime_two_failures_and_recovery) ... ok
+test_below_threshold_no_alert (test_monitors.BitcoinTests.test_below_threshold_no_alert) ... ok
+test_directional_cooldown (test_monitors.BitcoinTests.test_directional_cooldown) ... ok
+test_price_target (test_monitors.BitcoinTests.test_price_target) ... ok
+test_rearm_after_neutral (test_monitors.BitcoinTests.test_rearm_after_neutral) ... ok
+test_rejected_stale_data (test_monitors.BitcoinTests.test_rejected_stale_data) ... ok
+test_sustained_change_no_repeat_after_cooldown (test_monitors.BitcoinTests.test_sustained_change_no_repeat_after_cooldown) ... ok
+test_threshold_crossing (test_monitors.BitcoinTests.test_threshold_crossing) ... ok
+test_active_offer (test_monitors.EpicTests.test_active_offer) ... ok
+test_alert_uses_cover_and_safe_title (test_monitors.EpicTests.test_alert_uses_cover_and_safe_title) ... ok
+test_expired_offer_ignored (test_monitors.EpicTests.test_expired_offer_ignored) ... ok
+test_expiry_reminder (test_monitors.EpicTests.test_expiry_reminder) ... ok
+test_invalid_schema_raises (test_monitors.EpicTests.test_invalid_schema_raises) ... ok
+test_legacy_titles_prevent_repeat (test_monitors.EpicTests.test_legacy_titles_prevent_repeat) ... ok
+test_paid_offer_ignored (test_monitors.EpicTests.test_paid_offer_ignored) ... ok
+test_permanently_free_ignored (test_monitors.EpicTests.test_permanently_free_ignored) ... ok
+test_stable_offer_ids_distinguish_promotions (test_monitors.EpicTests.test_stable_offer_ids_distinguish_promotions) ... ok
+test_unknown_expiry_not_invented (test_monitors.EpicTests.test_unknown_expiry_not_invented) ... ok
+test_upcoming_not_active (test_monitors.EpicTests.test_upcoming_not_active) ... ok
+test_first_empty_then_new_game (test_monitors.SteamTests.test_first_empty_then_new_game) ... ok
+test_not_permanent_claim (test_monitors.SteamTests.test_not_permanent_claim) ... ok
+test_unknown_page_not_valid_empty (test_monitors.SteamTests.test_unknown_page_not_valid_empty) ... ok
+
+----------------------------------------------------------------------
+Ran 44 tests in 0.018s
+
+OK
+
+Additional verification:
+- Python 3.13.5; httpx 0.28.1; production workflow targets Python 3.12.
+- Python compileall: PASS.
+- YAML syntax parsing (monitors.yml, tests.yml, dependabot.yml): PASS.
+- Local temporary Git repository: installer preview and apply, legacy state preservation, orphan state branch creation, push and restore: PASS.
+- External APIs and Telegram delivery are mocked in tests. Live GitHub Actions, real Telegram delivery, and Render migration are not verified. No production modifications performed.
